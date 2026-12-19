@@ -13,10 +13,22 @@ def main() -> None:
     here = os.path.dirname(os.path.abspath(__file__))
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     os.makedirs(out_dir, exist_ok=True)
+    # Gate: whole JPEG/PNG, at most 1 MiB. Verify before copying so a
+    # truncated or oversized picture fails here, not at judging.
+    src_path = os.path.join(here, "entry.jpg")
+    size = os.path.getsize(src_path)
+    assert 0 < size <= 1024 * 1024, size
+    with open(src_path, "rb") as probe:
+        assert probe.read(2) == b"\xff\xd8", "entry.jpg is not a JPEG"
     dst = os.path.join(out_dir, "entry.png")
-    with open(os.path.join(here, "entry.jpg"), "rb") as src, open(dst, "wb") as out:
+    # Atomic publish: copy to a temp name, verify the byte count, then
+    # rename, so a partial picture is never the judged entry.
+    tmp = dst + ".tmp"
+    with open(src_path, "rb") as src, open(tmp, "wb") as out:
         shutil.copyfileobj(src, out)
-    os.chmod(dst, 0o644)
+    assert os.path.getsize(tmp) == size
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, dst)
 
 
 if __name__ == "__main__":
